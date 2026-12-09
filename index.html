@@ -1,1 +1,136 @@
-<h1>海鷗計畫</h1>
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>海鷗計畫</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef4f3; --ink:#12313c; --muted:#58727b; --line:#c7d8d6;
+  --chip:#ffffff; --chip-on:#12313c; --chip-on-ink:#ffffff;
+  --beak:#f2a93b; --beak-ink:#2b1a00;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0f1f25; --ink:#e8f1f0; --muted:#93aab1; --line:#2a444d;
+    --chip:#172c34; --chip-on:#e8f1f0; --chip-on-ink:#0f1f25; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Huninn",-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  -webkit-text-size-adjust:100%}
+main{max-width:480px;margin:0 auto;padding:20px 20px calc(24px + env(safe-area-inset-bottom,0px))}
+h1{font-size:22px;margin:4px 0 2px;font-weight:400}
+.sub{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.5}
+#send{display:block;width:100%;border:0;border-radius:999px;background:var(--beak);color:var(--beak-ink);
+  font-family:inherit;font-weight:400;font-size:40px;line-height:1.1;letter-spacing:.08em;
+  padding:30px 16px 28px;cursor:pointer;
+  box-shadow:0 0 0 8px color-mix(in srgb,var(--beak) 25%,transparent)}
+#send .gull{display:inline-block;margin-right:6px;animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-5px) rotate(6deg)}}
+@media (prefers-reduced-motion: reduce){#send .gull{animation:none}}
+#send:active{transform:scale(.98)}
+#send:disabled{opacity:.6}
+#send:focus-visible,.chip:focus-within,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.hint{text-align:center;color:var(--muted);font-size:13px;margin:14px 0 26px}
+fieldset{border:0;margin:0 0 20px;padding:0}
+legend{font-size:16px;font-weight:400;margin-bottom:10px;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chip span{display:block;padding:10px 14px;border:1px solid var(--line);border-radius:12px;
+  background:var(--chip);font-size:15px}
+.chip input:checked + span{background:var(--chip-on);color:var(--chip-on-ink);border-color:var(--chip-on)}
+textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--chip);color:var(--ink);
+  font:inherit;font-size:15px;padding:12px;resize:vertical;min-height:72px}
+#status{min-height:22px;text-align:center;font-size:14px;margin-top:6px}
+#status.err{color:#c0392b}
+@media (prefers-color-scheme: dark){#status.err{color:#ff8a7a}}
+</style>
+</head>
+<body>
+<main>
+  <h1>海鷗計畫</h1>
+  <p class="sub">按下按鈕，訊息會以你的名義送到這個群組。下方選項可以不填。</p>
+
+  <button id="send" type="button"><span class="gull" aria-hidden="true">🕊️</span>海鷗計畫</button>
+  <p class="hint">緊急狀況不用填表，直接按，海鷗馬上飛過去。</p>
+
+  <fieldset>
+    <legend>我需要</legend>
+    <div class="chips">
+      <label class="chip"><input type="checkbox" name="need" value="有人聽我說"><span>有人聽我說</span></label>
+      <label class="chip"><input type="checkbox" name="need" value="打電話給我"><span>打電話給我</span></label>
+      <label class="chip"><input type="checkbox" name="need" value="到場協助"><span>到場協助</span></label>
+      <label class="chip"><input type="checkbox" name="need" value="群組讚聲"><span>群組讚聲</span></label>
+      <label class="chip"><input type="checkbox" name="need" value="快約飯局"><span>快約飯局</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>急迫程度</legend>
+    <div class="chips">
+      <label class="chip"><input type="radio" name="urgency" value="現在" checked><span>現在</span></label>
+      <label class="chip"><input type="radio" name="urgency" value="今天內"><span>今天內</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>補充一句</legend>
+    <textarea id="note" maxlength="200" placeholder="可不填。請不要寫案主姓名或可辨識的資料。"></textarea>
+  </fieldset>
+
+  <div id="status" role="status" aria-live="polite"></div>
+</main>
+
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+var LIFF_ID = "2013079340-urUT0GHL";
+var btn = document.getElementById("send");
+var statusEl = document.getElementById("status");
+var ready = false;
+
+function say(msg, isErr){
+  statusEl.textContent = msg;
+  statusEl.className = isErr ? "err" : "";
+}
+
+function buildText(){
+  var needs = Array.prototype.map.call(
+    document.querySelectorAll('input[name="need"]:checked'), function(el){ return el.value; });
+  var urgency = document.querySelector('input[name="urgency"]:checked').value;
+  var note = document.getElementById("note").value.trim();
+  var lines = ["🕊️ 海鷗計畫", "急迫程度：" + urgency];
+  if (needs.length) lines.push("我需要：" + needs.join("、"));
+  if (note) lines.push("補充：" + note);
+  return lines.join("\n");
+}
+
+liff.init({ liffId: LIFF_ID }).then(function(){
+  if (!liff.isInClient()) {
+    say("請從 LINE 群組裡點連結開啟，才能送出到群組。", true);
+    btn.disabled = true;
+    return;
+  }
+  ready = true;
+}).catch(function(e){
+  say("無法啟動：" + e.message, true);
+  btn.disabled = true;
+});
+
+btn.addEventListener("click", function(){
+  if (!ready) return;
+  btn.disabled = true;
+  say("送出中…");
+  liff.sendMessages([{ type: "text", text: buildText() }]).then(function(){
+    say("已送出，海鷗起飛囉！");
+    setTimeout(function(){ liff.closeWindow(); }, 900);
+  }).catch(function(e){
+    btn.disabled = false;
+    say("沒有送出成功：" + e.message + "。請再按一次，或直接在群組打字。", true);
+  });
+});
+</script>
+</body>
+</html>
