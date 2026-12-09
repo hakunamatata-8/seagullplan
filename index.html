@@ -44,6 +44,7 @@ legend{font-size:16px;font-weight:400;margin-bottom:10px;padding:0}
 .chip input:checked + span{background:var(--chip-on);color:var(--chip-on-ink);border-color:var(--chip-on)}
 textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--chip);color:var(--ink);
   font:inherit;font-size:15px;padding:12px;resize:vertical;min-height:72px}
+#copy{display:block;width:100%;margin:0 0 12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--chip);color:var(--ink);font-family:inherit;font-size:16px;cursor:pointer}
 #status{min-height:22px;text-align:center;font-size:14px;margin-top:6px}
 #status.err{color:#c0392b}
 @media (prefers-color-scheme: dark){#status.err{color:#ff8a7a}}
@@ -81,6 +82,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:v
     <textarea id="note" maxlength="200" placeholder="可不填。請不要寫案主姓名或可辨識的資料。"></textarea>
   </fieldset>
 
+  <button id="copy" type="button" hidden>複製訊息，貼到群組</button>
   <div id="status" role="status" aria-live="polite"></div>
 </main>
 
@@ -107,29 +109,55 @@ function buildText(){
   return lines.join("\n");
 }
 
+var mode = "client";
+var copyBtn = document.getElementById("copy");
+
 liff.init({ liffId: LIFF_ID }).then(function(){
-  if (!liff.isInClient()) {
-    say("請從 LINE 群組裡點連結開啟，才能送出到群組。", true);
-    btn.disabled = true;
-    return;
-  }
+  if (liff.isInClient()) { ready = true; return; }
+  mode = "external";
   ready = true;
+  copyBtn.hidden = false;
+  say("你在電腦或瀏覽器開啟：按大按鈕會選群組送出，或用下方按鈕複製。");
 }).catch(function(e){
-  say("無法啟動：" + e.message, true);
+  mode = "external";
+  copyBtn.hidden = false;
   btn.disabled = true;
+  say("無法啟動，請改用下方按鈕複製訊息。", true);
 });
+
+function done(){
+  say("已送出，海鷗起飛囉！");
+  if (liff.isInClient()) setTimeout(function(){ liff.closeWindow(); }, 900);
+  else btn.disabled = false;
+}
+function fail(e){
+  btn.disabled = false;
+  say("沒有送出成功：" + e.message + "。可改用複製訊息，貼到群組。", true);
+  copyBtn.hidden = false;
+}
 
 btn.addEventListener("click", function(){
   if (!ready) return;
+  var msg = [{ type: "text", text: buildText() }];
   btn.disabled = true;
   say("送出中…");
-  liff.sendMessages([{ type: "text", text: buildText() }]).then(function(){
-    say("已送出，海鷗起飛囉！");
-    setTimeout(function(){ liff.closeWindow(); }, 900);
-  }).catch(function(e){
-    btn.disabled = false;
-    say("沒有送出成功：" + e.message + "。請再按一次，或直接在群組打字。", true);
-  });
+  if (mode === "client") {
+    liff.sendMessages(msg).then(done).catch(fail);
+    return;
+  }
+  if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+  if (!liff.isApiAvailable("shareTargetPicker")) { fail(new Error("此環境不能選群組")); return; }
+  liff.shareTargetPicker(msg).then(function(r){
+    if (r) done(); else { btn.disabled = false; say("已取消。"); }
+  }).catch(fail);
+});
+
+copyBtn.addEventListener("click", function(){
+  var t = buildText();
+  var ok = function(){ say("已複製，到群組貼上就好。"); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(ok).catch(function(){ window.prompt("複製這段文字：", t); });
+  } else { window.prompt("複製這段文字：", t); }
 });
 </script>
 </body>
